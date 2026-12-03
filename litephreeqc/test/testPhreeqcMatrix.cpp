@@ -10,7 +10,10 @@
 #include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <map>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <testInput.hpp>
@@ -572,5 +575,141 @@ POET_TEST(PhreeqcMatrixImmobileExtensive) {
     EXPECT_NE(std::find(immobile_don.begin(), immobile_don.end(), name),
               immobile_don.end())
         << name;
+  }
+}
+
+POET_TEST(PhreeqcMatrixOptionalEssentialsFlags) {
+  using OE = PhreeqcMatrix::OptionalEssentials;
+
+  constexpr OE subset = OE::All & ~(OE::Viscosity | OE::Density);
+  EXPECT_TRUE(PhreeqcMatrix::hasFlag(subset, OE::SolVol));
+  EXPECT_TRUE(PhreeqcMatrix::hasFlag(subset, OE::pH));
+  EXPECT_TRUE(PhreeqcMatrix::hasFlag(subset, OE::pe));
+  EXPECT_TRUE(PhreeqcMatrix::hasFlag(subset, OE::MassH2O));
+  EXPECT_FALSE(PhreeqcMatrix::hasFlag(subset, OE::Viscosity));
+  EXPECT_FALSE(PhreeqcMatrix::hasFlag(subset, OE::Density));
+
+  constexpr OE combined = OE::pH | OE::pe;
+  EXPECT_TRUE(PhreeqcMatrix::hasFlag(subset, combined));
+  EXPECT_FALSE(PhreeqcMatrix::hasFlag(OE::None, OE::pH));
+  EXPECT_TRUE(PhreeqcMatrix::hasFlag(OE::All, OE::All));
+
+  PhreeqcMatrix pqc_mat(barite_db, barite_script, false, true, subset);
+  EXPECT_EQ(pqc_mat.optionalEssentials(), subset);
+  const auto sol_names = pqc_mat.getSolutionNames();
+  EXPECT_NE(std::find(sol_names.begin(), sol_names.end(), "MassH2O"),
+            sol_names.end());
+  EXPECT_EQ(std::find(sol_names.begin(), sol_names.end(), "Viscosity"),
+            sol_names.end());
+  EXPECT_EQ(std::find(sol_names.begin(), sol_names.end(), "Density"),
+            sol_names.end());
+}
+
+POET_TEST(PhreeqcMatrixColumnRolesAllComponents) {
+  using Role = PhreeqcMatrix::ColumnRole;
+
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::ID), "id");
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::TRANSPORTED), "transported");
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::IMMOBILE), "immobile");
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::PARAMETER), "parameter");
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::HINT), "hint");
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::DIAGNOSTIC), "diagnostic");
+  EXPECT_EQ(PhreeqcMatrix::roleName(Role::SELECTED_OUTPUT), "selected_output");
+
+  const std::string script = std::string(immobile_test::script) +
+                             "\nSELECTED_OUTPUT 1\n -reset false\n -pH true\n"
+                             "RUN_CELLS\n -cells 1\nEND\n";
+
+  PhreeqcMatrix pqc_mat(base_db, script);
+  const auto exported_with_id = pqc_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, true);
+  const auto exported_no_id = pqc_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, false);
+
+  EXPECT_EQ(pqc_mat.getColumnRoles(true), exported_with_id.roles);
+  EXPECT_EQ(pqc_mat.getColumnRoles(false), exported_no_id.roles);
+  ASSERT_EQ(exported_with_id.names.size(), exported_with_id.roles.size());
+  ASSERT_EQ(exported_no_id.names.size(), exported_no_id.roles.size());
+  EXPECT_EQ(exported_with_id.roles.front(), Role::ID);
+  EXPECT_EQ(exported_with_id.roles.size(), exported_no_id.roles.size() + 1);
+
+  std::map<std::string, Role> role_by_name;
+  for (std::size_t i = 0; i < exported_with_id.names.size(); ++i) {
+    role_by_name[exported_with_id.names[i]] = exported_with_id.roles[i];
+  }
+
+  EXPECT_EQ(role_by_name.at("ID"), Role::ID);
+  EXPECT_EQ(role_by_name.at("H"), Role::TRANSPORTED);
+  EXPECT_EQ(role_by_name.at("Ca"), Role::TRANSPORTED);
+  EXPECT_EQ(role_by_name.at("tc"), Role::PARAMETER);
+  EXPECT_EQ(role_by_name.at("patm"), Role::PARAMETER);
+  EXPECT_EQ(role_by_name.at("pH"), Role::HINT);
+  EXPECT_EQ(role_by_name.at("pe"), Role::HINT);
+  EXPECT_EQ(role_by_name.at("MassH2O"), Role::HINT);
+  EXPECT_EQ(role_by_name.at("SolVol"), Role::DIAGNOSTIC);
+  EXPECT_EQ(role_by_name.at("Viscosity"), Role::DIAGNOSTIC);
+  EXPECT_EQ(role_by_name.at("Density"), Role::DIAGNOSTIC);
+  EXPECT_EQ(role_by_name.at("Dolomite_eq"), Role::IMMOBILE);
+  EXPECT_EQ(role_by_name.at("Dolomite_si"), Role::PARAMETER);
+  EXPECT_EQ(role_by_name.at("Calcite_kin"), Role::IMMOBILE);
+  EXPECT_EQ(role_by_name.at("Calcite_p1"), Role::PARAMETER);
+  EXPECT_EQ(role_by_name.at("X"), Role::IMMOBILE);
+  EXPECT_EQ(role_by_name.at("X_la"), Role::HINT);
+  EXPECT_EQ(role_by_name.at("pH_SO"), Role::SELECTED_OUTPUT);
+}
+
+POET_TEST(PhreeqcMatrixGetCellColumnsEdgeCases) {
+  PhreeqcMatrix pqc_mat(barite_db, barite_script);
+
+  const auto names_with_id = pqc_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, true).names;
+  const auto names_no_id = pqc_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, false).names;
+
+  for (int id : pqc_mat.getIds()) {
+    const auto cols_with_id = pqc_mat.getCellColumns(id, true);
+    const auto cols_no_id = pqc_mat.getCellColumns(id, false);
+    ASSERT_EQ(cols_with_id.size(), cols_no_id.size());
+    for (std::size_t i = 0; i < cols_with_id.size(); ++i) {
+      EXPECT_EQ(cols_with_id[i], cols_no_id[i] + 1);
+      EXPECT_LT(cols_with_id[i], names_with_id.size());
+      EXPECT_LT(cols_no_id[i], names_no_id.size());
+      EXPECT_EQ(names_with_id[cols_with_id[i]], names_no_id[cols_no_id[i]]);
+    }
+  }
+
+  EXPECT_THROW(pqc_mat.getCellColumns(999), std::out_of_range);
+}
+
+POET_TEST(PhreeqcMatrixConcurrentDump) {
+  PhreeqcMatrix pqc_mat(barite_db, barite_script);
+  const auto ids = pqc_mat.getIds();
+  ASSERT_FALSE(ids.empty());
+
+  const std::string expected_dump = pqc_mat.getDumpStringsPQI(ids[0]);
+  ASSERT_FALSE(expected_dump.empty());
+
+  constexpr int num_threads = 4;
+  constexpr int iterations = 10;
+  std::vector<std::thread> threads;
+  std::vector<bool> ok(num_threads, true);
+
+  for (int t = 0; t < num_threads; ++t) {
+    // Pass a copy of pqc_mat for half the threads to verify shared mutex across
+    // copies sharing _m_pqc
+    threads.emplace_back([&, t]() {
+      PhreeqcMatrix local_copy = (t % 2 == 0) ? pqc_mat : PhreeqcMatrix(pqc_mat);
+      const PhreeqcMatrix &mat_ref = (t % 2 == 0) ? pqc_mat : local_copy;
+      for (int iter = 0; iter < iterations; ++iter) {
+        const std::string dump = mat_ref.getDumpStringsPQI(ids[0]);
+        if (dump != expected_dump) {
+          ok[t] = false;
+        }
+      }
+    });
+  }
+
+  for (auto &th : threads) {
+    th.join();
+  }
+
+  for (int t = 0; t < num_threads; ++t) {
+    EXPECT_TRUE(ok[t]) << "Thread " << t << " received mismatched dump string";
   }
 }

@@ -185,3 +185,73 @@ END)";
   engine.runCell(cell_values, 0);
   EXPECT_NEAR(cell_values[density_pos], density_init, 1e-8);
 }
+
+POET_TEST(PhreeqcEngineOptionalEssentialsSubsets) {
+  using OE = PhreeqcMatrix::OptionalEssentials;
+
+  PhreeqcMatrix ref_mat(test_database, base_test::script, false, true, OE::All);
+  PhreeqcEngine ref_engine(ref_mat, 1);
+  auto ref_exp = ref_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, false);
+  ref_engine.runCell(ref_exp.values, 100);
+
+  auto find_val = [](const PhreeqcMatrix::STLExport &exp,
+                     const std::string &name) {
+    const auto it = std::find(exp.names.begin(), exp.names.end(), name);
+    EXPECT_NE(it, exp.names.end()) << name;
+    return exp.values[static_cast<std::size_t>(it - exp.names.begin())];
+  };
+
+  for (const OE flags : {OE::None, OE::pH | OE::pe,
+                         OE::All & ~(OE::Viscosity | OE::Density)}) {
+    PhreeqcMatrix sub_mat(test_database, base_test::script, false, true, flags);
+    PhreeqcEngine sub_engine(sub_mat, 1);
+    auto sub_exp = sub_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, false);
+
+    ASSERT_NO_THROW(sub_engine.runCell(sub_exp.values, 100));
+
+    for (const std::string col :
+         {"H", "O", "Ca", "Mg", "Cl", "Calcite_eq", "Dolomite_eq"}) {
+      EXPECT_NEAR(find_val(sub_exp, col), find_val(ref_exp, col), 1e-7)
+          << "Mismatch for column " << col;
+    }
+  }
+}
+
+POET_TEST(PhreeqcEngineDensityAndViscosityValues) {
+  const std::string script = R"(SOLUTION 1
+units mol/kgw
+temp 25
+-water 0.5
+Na 1.0
+Cl 1.0 charge
+RUN_CELLS
+ -cells 1
+END)";
+  PhreeqcMatrix pqc_mat(test_database, script);
+  PhreeqcEngine engine(pqc_mat, 1);
+
+  auto exp = pqc_mat.get(PhreeqcMatrix::VectorExportType::ROW_MAJOR, false);
+  auto col_idx = [&exp](const std::string &name) {
+    const auto it = std::find(exp.names.begin(), exp.names.end(), name);
+    EXPECT_NE(it, exp.names.end()) << name;
+    return static_cast<std::size_t>(it - exp.names.begin());
+  };
+
+  const std::size_t density_idx = col_idx("Density");
+  const std::size_t viscosity_idx = col_idx("Viscosity");
+  const std::size_t mass_h2o_idx = col_idx("MassH2O");
+
+  const double init_density = exp.values[density_idx];
+  const double init_viscosity = exp.values[viscosity_idx];
+  const double init_mass_h2o = exp.values[mass_h2o_idx];
+
+  EXPECT_GT(init_density, 0.9);
+  EXPECT_LT(init_density, 1.5);
+  EXPECT_GT(init_viscosity, 0.0);
+  EXPECT_NEAR(init_mass_h2o, 0.5, 1e-3);
+
+  ASSERT_NO_THROW(engine.runCell(exp.values, 0));
+  EXPECT_NEAR(exp.values[density_idx], init_density, 1e-8);
+  EXPECT_NEAR(exp.values[viscosity_idx], init_viscosity, 1e-8);
+  EXPECT_NEAR(exp.values[mass_h2o_idx], init_mass_h2o, 1e-8);
+}

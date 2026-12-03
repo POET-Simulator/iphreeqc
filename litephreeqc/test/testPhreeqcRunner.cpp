@@ -173,3 +173,54 @@ END)";
   simulationInOut[0].pop_back();
   EXPECT_THROW(runner.run(simulationInOut, 0), std::invalid_argument);
 }
+
+POET_TEST(PhreeqcRunnerOptionalEssentialsSubset) {
+  using OE = PhreeqcMatrix::OptionalEssentials;
+
+  PhreeqcMatrix ref_mat(test_database, test_script, false, true, OE::All);
+  PhreeqcMatrix sub_mat(test_database, test_script, false, true,
+                        OE::pH | OE::MassH2O);
+
+  const auto ref_exp = ref_mat.get();
+  const auto sub_exp = sub_mat.get();
+  const std::size_t n_ids = ref_mat.getIds().size();
+  const std::size_t ref_cols = ref_exp.names.size();
+  const std::size_t sub_cols = sub_exp.names.size();
+  ASSERT_LT(sub_cols, ref_cols);
+
+  std::vector<std::vector<double>> ref_rows(n_ids);
+  std::vector<std::vector<double>> sub_rows(n_ids);
+  for (std::size_t r = 0; r < n_ids; ++r) {
+    ref_rows[r].assign(ref_exp.values.begin() + r * ref_cols,
+                       ref_exp.values.begin() + (r + 1) * ref_cols);
+    sub_rows[r].assign(sub_exp.values.begin() + r * sub_cols,
+                       sub_exp.values.begin() + (r + 1) * sub_cols);
+  }
+
+  PhreeqcRunner ref_runner(ref_mat);
+  PhreeqcRunner sub_runner(sub_mat);
+  ASSERT_NO_THROW(ref_runner.run(ref_rows, 100));
+  ASSERT_NO_THROW(sub_runner.run(sub_rows, 100));
+
+  auto col = [](const std::vector<std::string> &names,
+                const std::string &name) {
+    const auto it = std::find(names.begin(), names.end(), name);
+    EXPECT_NE(it, names.end()) << name;
+    return static_cast<std::size_t>(it - names.begin());
+  };
+
+  for (const std::string name :
+       {"H", "O", "pH", "MassH2O", "Ba", "Cl", "Celestite_eq", "Barite_kin"}) {
+    const std::size_t ref_c = col(ref_exp.names, name);
+    const std::size_t sub_c = col(sub_exp.names, name);
+    for (std::size_t r = 0; r < n_ids; ++r) {
+      if (std::isnan(ref_rows[r][ref_c])) {
+        EXPECT_TRUE(std::isnan(sub_rows[r][sub_c]))
+            << "Row " << r << ", col " << name;
+      } else {
+        EXPECT_NEAR(sub_rows[r][sub_c], ref_rows[r][ref_c], 1e-7)
+            << "Row " << r << ", col " << name;
+      }
+    }
+  }
+}
