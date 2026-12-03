@@ -101,6 +101,10 @@ int main(int argc, char *argv[]) {
   std::cout << ":: pqc_mat1.getMatrixEquilibrium(): \n";
   std::cout << MatNamesEqui << "\n\n";
 
+  auto MatNamesAllMin = pqc_mat1.getMatrixMinerals();
+  std::cout << ":: pqc_mat1.getMatrixMinerals(): \n";
+  std::cout << MatNamesAllMin << "\n\n";
+
   auto outonly = pqc_mat1.getMatrixOutOnly();
   std::cout << ":: pqc_mat1.getMatrixOutOnly(): \n";
   std::cout << outonly << "\n\n";

@@ -80,11 +80,12 @@ static std::string extractSelectedOutputBlock(const std::string &input_script) {
   return selected_output_block + "\n" + user_punch_block + "\n";
 }
 
-PhreeqcMatrix::PhreeqcMatrix(const std::string &database,
-                             const std::string &input_script, bool with_h0_o0,
-                             bool with_redox)
+PhreeqcMatrix::PhreeqcMatrix(
+    const std::string &database, const std::string &input_script,
+    bool with_h0_o0, bool with_redox,
+    PhreeqcMatrix::OptionalEssentials optional_essentials)
     : _m_database(database), _m_with_h0_o0(with_h0_o0),
-      _m_with_redox(with_redox) {
+      _m_with_redox(with_redox), _m_optional_essentials(optional_essentials) {
   this->_m_pqc = std::make_shared<IPhreeqc>();
 
   this->_m_pqc->LoadDatabaseString(database.c_str());
@@ -92,9 +93,10 @@ PhreeqcMatrix::PhreeqcMatrix(const std::string &database,
   this->_m_pqc->RunString(input_script.c_str());
 
   if (this->_m_pqc->GetErrorStringLineCount() > 0) {
-    std::cerr << ":: Error in Phreeqc script: "
+    std::cerr << ":: PhreeqcMatrix::PhreeqcMatrix: Error in Phreeqc script: "
               << this->_m_pqc->GetErrorString() << "\n";
-    throw std::runtime_error("Phreeqc script error");
+    throw std::runtime_error(
+        ":: PhreeqcMatrix::PhreeqcMatrix: Phreeqc script error");
   }
 
   this->_m_selected_output_block_string =

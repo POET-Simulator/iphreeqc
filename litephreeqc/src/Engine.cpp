@@ -77,6 +77,7 @@ public:
     std::vector<std::string> surface_comps;
     std::vector<std::string> surface_charges;
     std::vector<std::string> solution_primaries;
+    PhreeqcMatrix::OptionalEssentials optional_essentials;
     std::vector<std::string> selected_output;
   };
   void init_wrappers(const InitCell &cell);
@@ -112,6 +113,18 @@ PhreeqcEngine::Impl::Impl(const PhreeqcMatrix &pqc_mat, const int cell_id) {
 
   this->RunString(pqc_string.c_str());
 
+  // MDL: checks for silent errors to prevent suspect null pointers
+  if (this->GetErrorStringLineCount() > 0)
+    throw std::runtime_error(
+        "PhreeqcEngine init: RunString failed for cell " +
+        std::to_string(cell_id) + ":\n" + this->GetErrorString());
+
+  if (this->Get_solution(1) == nullptr)
+    throw std::runtime_error(
+        "PhreeqcEngine init: solution 1 not found after RunString for cell " +
+        std::to_string(cell_id) +
+        " — dump string may be malformed or database mismatch");
+
   InitCell cell = {pqc_mat.getSolutionNames(),
                    pqc_mat.withRedox(),
                    pqc_mat.getExchanger(cell_id),
@@ -120,6 +133,7 @@ PhreeqcEngine::Impl::Impl(const PhreeqcMatrix &pqc_mat, const int cell_id) {
                    pqc_mat.getSurfaceCompNames(cell_id),
                    pqc_mat.getSurfaceChargeNames(cell_id),
                    pqc_mat.getSolutionPrimaries(),
+                   pqc_mat.optionalEssentials(),
                    pqc_mat.getSelectedOutputNames()};
 
   this->init_wrappers(cell);
@@ -144,9 +158,10 @@ void PhreeqcEngine::Impl::run(double time_step) {
   this->RunCell(1, time_step);
 
   if (this->GetErrorStringLineCount() > 0) {
-    std::cerr << ":: Error in Phreeqc script: " << this->GetErrorString()
-              << "\n";
-    throw std::runtime_error("Phreeqc script error");
+    std::cerr << ":: PhreeqcEngine::Impl::run: Error in Phreeqc script: "
+              << this->GetErrorString() << "\n";
+    throw std::runtime_error(
+        ":: PhreeqcEngine::Impl::run: Phreeqc script error");
   }
 }
 
@@ -154,7 +169,8 @@ void PhreeqcEngine::Impl::init_wrappers(const InitCell &cell) {
 
   // Solutions
   this->solutionWrapperPtr = std::make_unique<SolutionWrapper>(
-      this->Get_solution(1), cell.solutions, cell.with_redox);
+      this->Get_solution(1), cell.solutions, cell.with_redox,
+      cell.optional_essentials);
 
   if (this->Get_exchange(1) != nullptr) {
     this->exchangeWrapperPtr = std::make_unique<ExchangeWrapper>(

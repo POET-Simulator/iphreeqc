@@ -21,6 +21,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
 endif()
 
+# Build shared or static libraries
+option(BUILD_SHARED_LIBS "Build shared libraries instead of static" OFF)
+
 # set standard directory locations
 include(GNUInstallDirs)
 
@@ -41,7 +44,7 @@ endif()
 # compile Var.c as c++
 set_source_files_properties(src/Var.c PROPERTIES LANGUAGE CXX)
 
-add_library(IPhreeqc STATIC src/IPhreeqc.cpp)
+add_library(IPhreeqc src/IPhreeqc.cpp)
 
 target_sources(IPhreeqc
   PRIVATE
@@ -262,8 +265,8 @@ else()
 endif()
 
 set_target_properties(IPhreeqc PROPERTIES
-  VERSION "${IPhreeqc_VERSION}"
-  SOVERSION "${IPhreeqc_VERSION_MAJOR}"
+  VERSION "${PROJECT_VERSION}"
+  SOVERSION "${PROJECT_VERSION_MAJOR}"
   )
 
 # install
@@ -275,7 +278,7 @@ configure_package_config_file(IPhreeqcConfig.cmake.in
   )
 
 write_basic_package_version_file("IPhreeqcConfigVersion.cmake"
-  VERSION ${IPhreeqc_VERSION}
+  VERSION ${PROJECT_VERSION}
   COMPATIBILITY SameMajorVersion
   )
 

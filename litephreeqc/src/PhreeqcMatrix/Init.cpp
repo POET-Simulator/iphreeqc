@@ -28,15 +28,14 @@
 #include <utility>
 #include <vector>
 
-bool include_h0_o0 = false;
-bool with_redox = false;
-
-static std::vector<std::string> dump_solution_names(cxxSolution *solution,
-                                                    Phreeqc *phreeqc) {
+static std::vector<std::string>
+dump_solution_names(cxxSolution *solution, Phreeqc *phreeqc,
+                    bool include_h0_o0, bool with_redox,
+                    PhreeqcMatrix::OptionalEssentials optional_essentials) {
   std::vector<std::string> placeholder;
 
-  std::vector<std::string> solnames =
-      SolutionWrapper::names(solution, include_h0_o0, placeholder, with_redox);
+  std::vector<std::string> solnames = SolutionWrapper::names(
+      solution, include_h0_o0, placeholder, with_redox, optional_essentials);
 
   if (with_redox) {
     solnames = phreeqc->find_all_valence_states(solnames);
@@ -132,16 +131,17 @@ surface_add_to_element_vector(Phreeqc *phreeqc, cxxSurface *surface,
 
 static std::pair<std::vector<PhreeqcMatrix::element>,
                  std::vector<PhreeqcMatrix::base_names>>
-create_vector_from_phreeqc(Phreeqc *phreeqc, int id,
-                           const std::vector<std::string> &solution_names,
-                           std::set<std::string> &surface_primaries) {
+create_vector_from_phreeqc(
+    Phreeqc *phreeqc, int id, const std::vector<std::string> &solution_names,
+    std::set<std::string> &surface_primaries, bool with_redox,
+    PhreeqcMatrix::OptionalEssentials optional_essentials) {
   std::vector<PhreeqcMatrix::element> elements;
   std::vector<PhreeqcMatrix::base_names> b_names;
 
   // Solution
   SolutionWrapper sol_wrapper(
       Utilities::Rxn_find(phreeqc->Get_Rxn_solution_map(), id), solution_names,
-      with_redox);
+      with_redox, optional_essentials);
 
   base_add_to_element_vector<PhreeqcMatrix::PhreeqcComponent::SOLUTION>(
       sol_wrapper, solution_names, elements);
@@ -193,14 +193,17 @@ create_vector_from_phreeqc(Phreeqc *phreeqc, int id,
   return {elements, b_names};
 }
 
-static std::vector<std::string> find_all_solutions(Phreeqc *phreeqc) {
+static std::vector<std::string>
+find_all_solutions(Phreeqc *phreeqc, bool include_h0_o0, bool with_redox,
+                   PhreeqcMatrix::OptionalEssentials optional_essentials) {
   std::vector<std::vector<std::string>> all_names;
 
   for (auto &[id, solution] : phreeqc->Get_Rxn_solution_map()) {
     if (id < 0) {
       continue;
     }
-    std::vector<std::string> names = dump_solution_names(&solution, phreeqc);
+    std::vector<std::string> names = dump_solution_names(
+        &solution, phreeqc, include_h0_o0, with_redox, optional_essentials);
     all_names.push_back(names);
   }
 
@@ -225,10 +228,9 @@ void PhreeqcMatrix::initialize() {
     this->_m_pqc->RunString("RUN_CELLS\n-cells 1\nEND");
   }
 
-  include_h0_o0 = this->_m_with_h0_o0;
-  with_redox = this->_m_with_redox;
-
-  std::vector<std::string> solutions = find_all_solutions(phreeqc);
+  std::vector<std::string> solutions =
+      find_all_solutions(phreeqc, this->_m_with_h0_o0, this->_m_with_redox,
+                         this->_m_optional_essentials);
 
   CSelectedOutput *selected_output = this->_m_pqc->GetSelectedOutput(1);
   std::vector<std::string> so_base_names;
@@ -242,7 +244,8 @@ void PhreeqcMatrix::initialize() {
       continue;
     }
     auto [elements, base_names] = create_vector_from_phreeqc(
-        phreeqc, id, solutions, this->_m_surface_primaries);
+        phreeqc, id, solutions, this->_m_surface_primaries, this->_m_with_redox,
+        this->_m_optional_essentials);
 
     if (selected_output != nullptr && !this->_m_selected_output_names.empty()) {
       for (const auto &name : so_base_names) {
