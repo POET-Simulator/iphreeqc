@@ -335,9 +335,16 @@ public:
   }
 
   /**
-   * @brief Get all found solution names.
+   * @brief Get the names of all solution columns, in the order of get().names.
    *
-   * @return std::vector<std::string> Vector containing all solution names.
+   * These are all columns of type SOLUTION: the transported ones (H, O,
+   * Charge, H(0) and O(0) if present, element totals), and also tc, patm and
+   * the enabled optional essentials. Like get(), they are taken from the first
+   * cell. For the transported columns only, use the column roles
+   * (ColumnRole::TRANSPORTED); for the element totals only,
+   * getSolutionPrimaries().
+   *
+   * @return std::vector<std::string> Names of all solution columns
    */
   std::vector<std::string> getSolutionNames() const;
 
@@ -348,6 +355,22 @@ public:
    * @return std::vector<ColumnRole> Role of each column
    */
   std::vector<ColumnRole> getColumnRoles(bool include_id = true) const;
+
+  /**
+   * @brief Columns of a cell: indices into get().names of the columns the
+   * cell has, in order (the ID column is never included).
+   *
+   * These are the values PhreeqcEngine of this cell takes and returns, in the
+   * same order. A runner selects them by index: a value of the cell may be NaN
+   * (e.g. a text column of SELECTED_OUTPUT), so NaN cannot tell the columns of
+   * other cells apart.
+   *
+   * @param id Cell ID
+   * @param include_id Whether get().names starts with the ID column
+   * @return std::vector<std::size_t> Column indices of the cell
+   */
+  std::vector<std::size_t> getCellColumns(int id,
+                                          bool include_id = true) const;
 
   /**
    * @brief Get solution total names of all found solutions (excluding H, O,
