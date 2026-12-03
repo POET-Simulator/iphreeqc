@@ -55,11 +55,13 @@ In compliance with the USGS User Rights Notice, the following modifications were
   - Marked `IErrorReporter::~IErrorReporter()` inline for multi-unit inclusion.
 * **`src/phreeqcpp/Phreeqc.h` & `src/phreeqcpp/litephreeqc_funcs.cpp`**:
   - Added valence state identification helper methods (`find_all_valence_states`, `find_valence_states`) for geochemical species.
+  - Added `Get_density_x()` and `Get_viscos()` accessors in `Phreeqc`.
 * **`src/phreeqcpp/Phreeqc.h`**, **`src/phreeqcpp/Phreeqc.cpp`**, **`src/phreeqcpp/structures.cpp`**, **`src/phreeqcpp/read.cpp`**, and **`src/phreeqcpp/tidy.cpp`**:
   - Replaced linear search lookups for master species and phases with `std::map` index caching (`master_map`, `phases_map`).
   - Optimized reaction lookups (`Utilities::Rxn_find`, `Rxn_copy`) to avoid redundant double lookups.
 * **`src/phreeqcpp/Solution.h` & `src/phreeqcpp/Solution.cxx`**:
   - Added `Update()` overload accepting temperature (`tc`) and pressure (`patm`).
+  - Updated `cxxSolution::zero()` defaults (`ah2o = 1.0`, `mass_water = 1.0`) and documented initial `mass_water` guess in `Update()`.
 * **Authors of Modifications**:
   - Max Luebke (mluebke@uni-potsdam.de) - University of Potsdam
   - Marco De Lucia (delucia@gfz.de) - GFZ German Research Centre for Geosciences

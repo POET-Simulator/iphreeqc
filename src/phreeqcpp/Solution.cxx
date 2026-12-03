@@ -1,3 +1,11 @@
+/*
+ * Modified for litephreeqc by Max Luebke (University of Potsdam)
+ * and Marco De Lucia (GFZ German Research Centre for Geosciences), 2024-2026.
+ * Modifications: Added Update() overload accepting temperature (tc) and pressure (patm),
+ * documented initial water mass guess, and initialized ah2o/mass_water to 1.0 in zero().
+ * Original code is subject to the USGS User Rights Notice (see phreeqc3-doc/NOTICE.TXT).
+ */
+
 // Solution.cxx: implementation of the cxxSolution class.
 //
 //////////////////////////////////////////////////////////////////////
